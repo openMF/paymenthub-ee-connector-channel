@@ -2,7 +2,9 @@ package org.mifos.connector.channel.config;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -44,8 +46,14 @@ public record ChannelRedisProperties(@NotNull String host, @NotNull Integer port
      * @param enabled
      *            whether duplicate requests are rejected at all
      * @param keyFormat
-     *            the order of the parts that make up the Redis key
+     *            the order of the parts that make up the Redis key, joined by {@code _}: {@code clientCorrelationId},
+     *            {@code batch} (the {@code X-BatchID} header, left out when absent), {@code tenant}, {@code api}
+     * @param pendingTimeout
+     *            how long the claim of a request that never completed is kept (the pod died, or Redis failed when the
+     *            request finished). Until then, a repeat gets 409, which is safer than a second payment; an operator
+     *            can delete the key to let it through. Keep it well above the callers' retry horizon (Zeebe re-delivers
+     *            a job after 5 minutes by default).
      */
-    public record Idempotency(@NotNull Boolean enabled, @NotNull String keyFormat) {
+    public record Idempotency(@NotNull Boolean enabled, @NotNull String keyFormat, @DefaultValue("24h") Duration pendingTimeout) {
     }
 }

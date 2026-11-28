@@ -6,6 +6,7 @@ import static org.mifos.connector.channel.utils.ConnectorChannelEnum.PROCESS_DEF
 import io.camunda.zeebe.client.api.command.ClientStatusException;
 import org.mifos.connector.channel.model.GlobalExceptionMapperDTO;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -18,6 +19,14 @@ public class GlobalExceptionMapper {
         GlobalExceptionMapperDTO exceptionMapperDTO = new GlobalExceptionMapperDTO(PROCESS_DEFINITION_NOT_FOUND.getValue(),
                 PROCESS_DEFINITION_NOT_FOUND.getMessage());
         return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).body(exceptionMapperDTO);
+    }
+
+    /** A payment route's own failure: its status and body (PHEE-509). */
+    @ExceptionHandler(RouteFailedException.class)
+    public ResponseEntity<String> handleRouteFailed(RouteFailedException ex) {
+        String body = ex.body() == null ? "" : ex.body();
+        MediaType type = body.startsWith("{") || body.startsWith("[") ? MediaType.APPLICATION_JSON : MediaType.TEXT_PLAIN;
+        return ResponseEntity.status(ex.status()).contentType(type).body(body);
     }
 
     @ExceptionHandler(Exception.class)

@@ -48,6 +48,7 @@ import org.apache.camel.component.bean.validator.BeanValidationException;
 import org.apache.camel.model.dataformat.JsonLibrary;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.mifos.connector.channel.camel.UnknownTenantException;
 import org.mifos.connector.channel.camel.config.Client;
 import org.mifos.connector.channel.camel.config.ClientProperties;
 import org.mifos.connector.channel.config.BpmnFlowProperties;
@@ -202,7 +203,7 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
                 .log(LoggingLevel.INFO, "## CHANNEL -> inbound transferDetail request for ${header.transactionId}").process(e -> {
                     String tenantId = e.getIn().getHeader("Platform-TenantId", String.class);
                     if (tenantId == null || !dfspIds.contains(tenantId)) {
-                        throw new RuntimeException("Requested tenant " + tenantId + " not configured in the connector!");
+                        throw new UnknownTenantException(tenantId);
                     }
                     Client client = clientProperties.getClient(tenantId);
                     HttpHeaders httpHeaders = new HttpHeaders();
@@ -266,7 +267,7 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
                 .process(e -> {
                     String tenantId = e.getIn().getHeader("Platform-TenantId", String.class);
                     if (tenantId == null || !dfspIds.contains(tenantId)) {
-                        throw new RuntimeException("Requested tenant " + tenantId + " not configured in the connector!");
+                        throw new UnknownTenantException(tenantId);
                     }
                     Client client = clientProperties.getClient(tenantId);
                     String requestType = getRequestType(e.getIn().getHeader("requestType", String.class));
@@ -314,7 +315,7 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
                     String clientCorrelationId = exchange.getIn().getHeader("X-CorrelationID", String.class);
                     logger.info("## CHANNEL Client Correlation Id: {}", clientCorrelationId);
                     if (tenantId == null || !dfspIds.contains(tenantId)) {
-                        throw new RuntimeException("Requested tenant " + tenantId + " not configured in the connector!");
+                        throw new UnknownTenantException(tenantId);
                     }
                     extraVariables.put(TENANT_ID, tenantId);
                     extraVariables.put(REGISTERING_INSTITUTION_ID, registeringInstitutionId);
@@ -416,7 +417,7 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
                     String tenantId = exchange.getIn().getHeader("Platform-TenantId", String.class);
                     String clientCorrelationId = exchange.getIn().getHeader("X-CorrelationID", String.class);
                     if (tenantId == null || !dfspIds.contains(tenantId)) {
-                        throw new RuntimeException("Requested tenant " + tenantId + " not configured in the connector!");
+                        throw new UnknownTenantException(tenantId);
                     }
                     extraVariables.put(TENANT_ID, tenantId);
                     String paymentScheme = getCollectionPaymentScheme(exchange.getIn().getHeader(PAYMENT_SCHEME_HEADER, String.class));
@@ -523,7 +524,7 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
 
                     String tenantId = exchange.getIn().getHeader("Platform-TenantId", String.class);
                     if (tenantId == null || !dfspIds.contains(tenantId)) {
-                        throw new RuntimeException("Requested tenant " + tenantId + " not configured in the connector!");
+                        throw new UnknownTenantException(tenantId);
                     }
                     String clientCorrelationId = exchange.getIn().getHeader("X-CorrelationID", String.class);
                     extraVariables.put("clientCorrelationId", clientCorrelationId);
@@ -559,7 +560,7 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
                 .json(JsonLibrary.Jackson, RegisterAliasRequestDTO.class).to("bean-validator:request").process(exchange -> {
                     String tenantId = exchange.getIn().getHeader("Platform-TenantId", String.class);
                     if (tenantId == null || !dfspIds.contains(tenantId)) {
-                        throw new RuntimeException("Requested tenant " + tenantId + " not configured in the connector!");
+                        throw new UnknownTenantException(tenantId);
                     }
                     RegisterAliasRequestDTO channelRequest = exchange.getIn().getBody(RegisterAliasRequestDTO.class);
                     Map<String, Object> variables = new HashMap<>();
@@ -624,7 +625,7 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
 
                 String tenantId = exchange.getIn().getHeader("Platform-TenantId", String.class);
                 if (tenantId == null || !dfspIds.contains(tenantId)) {
-                    throw new RuntimeException("Requested tenant " + tenantId + " not configured in the connector!");
+                    throw new UnknownTenantException(tenantId);
                 }
                 extraVariables.put(TENANT_ID, tenantId);
 

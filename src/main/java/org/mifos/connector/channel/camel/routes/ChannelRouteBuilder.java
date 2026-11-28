@@ -47,6 +47,7 @@ import org.apache.camel.LoggingLevel;
 import org.apache.camel.component.bean.validator.BeanValidationException;
 import org.apache.camel.model.dataformat.JsonLibrary;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.mifos.connector.channel.camel.UnknownTenantException;
 import org.mifos.connector.channel.camel.config.Client;
@@ -185,13 +186,31 @@ public class ChannelRouteBuilder extends ErrorHandlerRouteBuilder {
 
         onException(InvalidFormatException.class).process(e -> {
             JSONArray violations = new JSONArray();
-            violations.put(e.getProperty(Exchange.EXCEPTION_CAUGHT, InvalidFormatException.class).getMessage());
+            // the field and the value, not Jackson's message (it names the DTO classes)
+            InvalidFormatException invalid = e.getProperty(Exchange.EXCEPTION_CAUGHT, InvalidFormatException.class);
+            violations.put(invalid.getPathReference() == null ? "invalid format" : fieldPath(invalid) + " --- invalid format");
 
             JSONObject response = new JSONObject();
             response.put("violations", violations);
             e.getIn().setBody(response.toString());
             e.removeProperties("*");
         }).setHeader(Exchange.HTTP_RESPONSE_CODE, constant(400)).stop();
+
+        // Invalid input found before the workflow starts (unparseable JSON, a non-numeric amount, a collection without
+        // its payer entries): 400, nothing was started. It was a 500, which callers read as "outcome unknown"
+        // (PHEE-509). Nothing after startZeebeWorkflow in these routes throws these exceptions.
+        onException(JsonProcessingException.class, NumberFormatException.class, JSONException.class).process(e -> {
+            Exception invalid = e.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
+            JSONObject response = new JSONObject();
+            response.put("violations", new JSONArray().put("invalid request: " + invalid.getClass().getSimpleName()));
+            e.getIn().setBody(response.toString());
+            e.removeProperties("*");
+        }).setHeader(Exchange.HTTP_RESPONSE_CODE, constant(400)).stop();
+    }
+
+    private static String fieldPath(InvalidFormatException invalid) {
+        return invalid.getPath().stream().map(ref -> ref.getFieldName() != null ? ref.getFieldName() : "[" + ref.getIndex() + "]")
+                .reduce((a, b) -> a + "." + b).orElse("?");
     }
 
     private void indexRoutes() {

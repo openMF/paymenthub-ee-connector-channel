@@ -6,7 +6,16 @@ package org.mifos.connector.channel.camel;
  */
 public class UnknownTenantException extends RuntimeException {
 
+    private final String tenantId;
+
     public UnknownTenantException(String tenantId) {
-        super("Requested tenant " + tenantId + " not configured in the connector!");
+        // the message goes back to the caller: it doesn't echo the tenant, so it doesn't confirm which tenants exist
+        super("Missing or unknown Platform-TenantId");
+        this.tenantId = tenantId;
+    }
+
+    /** The tenant the request named, for logs. */
+    public String tenantId() {
+        return tenantId;
     }
 }

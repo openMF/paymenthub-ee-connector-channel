@@ -51,6 +51,8 @@ public class TransferApiController implements TransferApi {
                 .build();
         Exchange exchange = SpringWrapperUtil.getDefaultWrappedExchange(producerTemplate.getCamelContext(), headers, null);
         producerTemplate.send("direct:get-transfer-transaction-id", exchange);
+        // an unknown tenant was a 500 ("argument content is null")
+        RouteResults.failIfRouteFailed(exchange);
 
         String body = exchange.getIn().getBody(String.class);
         return objectMapper.readValue(body, TransactionStatusResponseDTO.class);

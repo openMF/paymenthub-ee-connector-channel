@@ -38,7 +38,7 @@ class RouteFailureResponsesTest {
             {"payer":[{"key":"MSISDN","value":"1"}],"amount":{"amount":"1","currency":"USD"}}""";
 
     private enum Outcome {
-        STARTED, VALIDATION_400, UNKNOWN_TENANT, OTHER_FAILURE, NO_TRANSACTION_ID, ZEEBE_REJECTED
+        STARTED, VALIDATION_400, BAD_AMOUNT, UNKNOWN_TENANT, OTHER_FAILURE, NO_TRANSACTION_ID, ZEEBE_NOT_DEPLOYED, ZEEBE_TIMEOUT, ZEEBE_BUSY
     }
 
     private volatile Outcome outcome;
@@ -52,6 +52,12 @@ class RouteFailureResponsesTest {
 
             @Override
             public void configure() {
+                // as ChannelRouteBuilder handles invalid input found before the workflow starts: a 400 status, the
+                // exception left on the exchange (not handled), the properties cleared
+                onException(NumberFormatException.class).process(e -> {
+                    e.getIn().setBody("{\"violations\":[\"invalid request: NumberFormatException\"]}");
+                    e.removeProperties("*");
+                }).setHeader(Exchange.HTTP_RESPONSE_CODE, constant(400)).stop();
                 for (String route : new String[] { "direct:post-transfer", "direct:post-collection" }) {
                     from(route).process(this::play);
                 }
@@ -61,15 +67,19 @@ class RouteFailureResponsesTest {
                 switch (outcome) {
                     case STARTED -> exchange.getIn().setBody("{\"transactionId\":\"tx-1\"}");
                     case VALIDATION_400 -> {
-                        // what the route's BeanValidationException handler leaves behind
+                        // what the route's BeanValidationException handler leaves behind: the status and body, with
+                        // the exception still on the exchange
                         exchange.getIn().setBody("{\"violations\":[\"amount --- must not be null\"]}");
                         exchange.getIn().setHeader(Exchange.HTTP_RESPONSE_CODE, 400);
+                        exchange.setException(new IllegalArgumentException("bean validation"));
                     }
                     case UNKNOWN_TENANT -> throw new UnknownTenantException("nobank");
                     case OTHER_FAILURE -> throw new IllegalStateException("boom");
                     case NO_TRANSACTION_ID -> exchange.getIn().setBody("{\"transactionId\":null}");
-                    case ZEEBE_REJECTED ->
-                        exchange.setProperty(Exchange.EXCEPTION_CAUGHT, new ClientStatusException(Status.NOT_FOUND, null));
+                    case BAD_AMOUNT -> throw new NumberFormatException("Character a is neither a decimal digit number");
+                    case ZEEBE_NOT_DEPLOYED -> throw new ClientStatusException(Status.NOT_FOUND, null);
+                    case ZEEBE_TIMEOUT -> throw new ClientStatusException(Status.DEADLINE_EXCEEDED, null);
+                    case ZEEBE_BUSY -> throw new ClientStatusException(Status.RESOURCE_EXHAUSTED, null);
                 }
             }
         });
@@ -112,13 +122,17 @@ class RouteFailureResponsesTest {
             MockHttpServletResponse response = call(endpoint[0], endpoint[1], Outcome.UNKNOWN_TENANT);
 
             assertThat(response.getStatus()).as(endpoint[0]).isEqualTo(400);
-            assertThat(response.getContentAsString()).as(endpoint[0]).contains("not configured");
+            assertThat(response.getContentAsString()).as(endpoint[0]).contains("Missing or unknown Platform-TenantId");
         }
     }
 
     @Test
     void anyOtherRouteFailureIs500() throws Exception {
-        assertThat(call("/channel/collection", COLLECTION, Outcome.OTHER_FAILURE).getStatus()).isEqualTo(500);
+        MockHttpServletResponse response = call("/channel/collection", COLLECTION, Outcome.OTHER_FAILURE);
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        // no exception class or message for the caller
+        assertThat(response.getContentAsString()).contains("outcome is unknown").doesNotContain("IllegalState").doesNotContain("boom");
     }
 
     @Test
@@ -130,8 +144,33 @@ class RouteFailureResponsesTest {
     }
 
     @Test
-    void aZeebeRejectionIsStill412() throws Exception {
-        assertThat(call("/channel/transfer", TRANSFER, Outcome.ZEEBE_REJECTED).getStatus()).isEqualTo(412);
+    void invalidInputFoundBeforeTheWorkflowStartsIs400NotOutcomeUnknown() throws Exception {
+        MockHttpServletResponse response = call("/channel/transfer", TRANSFER, Outcome.BAD_AMOUNT);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("violations");
+    }
+
+    @Test
+    void aZeebeErrorIsAnsweredByItsCode() throws Exception {
+        // not deployed: certainly not created
+        assertThat(call("/channel/transfer", TRANSFER, Outcome.ZEEBE_NOT_DEPLOYED).getStatus()).isEqualTo(412);
+        // a timeout may leave an instance behind: 5xx, outcome unknown (it was 412, "rejected", and was retried)
+        assertThat(call("/channel/transfer", TRANSFER, Outcome.ZEEBE_TIMEOUT).getStatus()).isEqualTo(504);
+        assertThat(call("/channel/collection", COLLECTION, Outcome.ZEEBE_BUSY).getStatus()).isEqualTo(503);
+    }
+
+    @Test
+    void theUnknownTenantAnswerDoesNotEchoTheTenant() throws Exception {
+        assertThat(call("/channel/transfer", TRANSFER, Outcome.UNKNOWN_TENANT).getContentAsString()).doesNotContain("nobank");
+    }
+
+    @Test
+    void anUnreadableBodyIs400() throws Exception {
+        MockHttpServletResponse response = call("/channel/transfer", "{\"payer\":", Outcome.STARTED);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).doesNotContain("Unexpected end-of-input");
     }
 
     private MockHttpServletResponse call(String path, String body, Outcome play) throws Exception {

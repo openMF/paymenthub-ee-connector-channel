@@ -60,24 +60,38 @@ class IdInterceptorIdempotencyTest {
     }
 
     @Test
-    void aFailedRequestReleasesItsClaimSoTheCallerCanRetry() throws Exception {
+    void aRejectedRequestReleasesItsClaimSoTheCallerCanRetry() throws Exception {
         MockHttpServletRequest first = request();
         assertThat(interceptor.preHandle(first, new MockHttpServletResponse(), null)).isTrue();
-        MockHttpServletResponse failed = new MockHttpServletResponse();
-        failed.setStatus(500);
-        interceptor.afterCompletion(first, failed, null, null);
+        MockHttpServletResponse rejected = new MockHttpServletResponse();
+        rejected.setStatus(400);
+        interceptor.afterCompletion(first, rejected, null, null);
 
         assertThat(redis).doesNotContainKey(KEY);
         assertThat(interceptor.preHandle(request(), new MockHttpServletResponse(), null)).isTrue();
     }
 
     @Test
-    void aThrownExceptionAlsoReleasesTheClaim() throws Exception {
+    void aFiveHundredLeavesTheClaimPendingBecauseTheTransferMayHaveStarted() throws Exception {
+        MockHttpServletRequest first = request();
+        interceptor.preHandle(first, new MockHttpServletResponse(), null);
+        MockHttpServletResponse timedOut = new MockHttpServletResponse();
+        timedOut.setStatus(504);
+        interceptor.afterCompletion(first, timedOut, null, null);
+
+        assertThat(redis.get(KEY)).startsWith(IdInterceptor.PENDING);
+        MockHttpServletResponse repeat = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(request(), repeat, null)).isFalse();
+        assertThat(repeat.getStatus()).isEqualTo(409);
+    }
+
+    @Test
+    void aThrownExceptionAlsoLeavesTheClaimPending() throws Exception {
         MockHttpServletRequest first = request();
         interceptor.preHandle(first, new MockHttpServletResponse(), null);
         interceptor.afterCompletion(first, new MockHttpServletResponse(), null, new IllegalStateException("zeebe down"));
 
-        assertThat(redis).doesNotContainKey(KEY);
+        assertThat(redis.get(KEY)).startsWith(IdInterceptor.PENDING);
     }
 
     @Test
@@ -127,7 +141,7 @@ class IdInterceptorIdempotencyTest {
         assertThat(redis).containsEntry(KEY, IdInterceptor.PENDING + "someone-else");
 
         MockHttpServletResponse failed = new MockHttpServletResponse();
-        failed.setStatus(500);
+        failed.setStatus(400);
         interceptor.afterCompletion(first, failed, null, null);
         assertThat(redis).containsEntry(KEY, IdInterceptor.PENDING + "someone-else");
     }

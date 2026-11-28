@@ -203,9 +203,16 @@ public class IdInterceptor implements HandlerInterceptor {
                 if (!Long.valueOf(1).equals(redisTemplate.execute(SETTLE, List.of(key), token, stored, String.valueOf(seconds)))) {
                     logger.error("Idempotency key {} no longer held this request's claim; its response was not kept", key);
                 }
+            } else if (ex != null || status >= 500) {
+                // a 5xx means the outcome is unknown: the workflow may have started (a Zeebe timeout, PHEE-509).
+                // Releasing would let a repeat start it again, so the claim stays pending: a repeat gets 409 until
+                // redis.idempotency.pendingTimeout, or until an operator checks the transfer and deletes the key
+                logger.warn("Request with key {} answered {}: outcome unknown, its idempotency claim stays pending", key,
+                        ex != null ? 500 : status);
             } else {
-                // a failure, or a 200 without a transactionId (the route failed but the controller answered 200, PHEE-509)
-                logger.info("Request with key {} answered {} without a transactionId; releasing its idempotency claim", key, status);
+                // a 4xx (nothing was started), or a 200 without a transactionId (before PHEE-509 the controllers answered
+                // 200 when their route failed before starting anything): the caller may retry
+                logger.info("Request with key {} answered {} without starting anything; releasing its idempotency claim", key, status);
                 redisTemplate.execute(RELEASE, List.of(key), token);
             }
         } catch (RuntimeException e) {

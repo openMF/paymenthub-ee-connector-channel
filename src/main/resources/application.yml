@@ -112,7 +112,7 @@ redis:
   cacheRetencyDuration: 30 # in days
   idempotency:
     enabled: true
-    keyFormat: "clientCorrelationId_tenant_api"
+    keyFormat: "clientCorrelationId_batch_tenant_api"
     apiList: "/channel/transfer,/channel/collection,/channel/gsma/transaction,/channel/transactionRequest"
 
 bpmns:

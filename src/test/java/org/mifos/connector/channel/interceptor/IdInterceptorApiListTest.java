@@ -1,10 +1,12 @@
 package org.mifos.connector.channel.interceptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.mifos.connector.channel.camel.routes.ChannelRouteBuilder;
 import org.mifos.connector.channel.config.ChannelRedisProperties;
@@ -30,7 +32,7 @@ class IdInterceptorApiListTest {
             .withPropertyValues("redis.idempotency.apiList=/channel/transfer, /channel/transactionRequest")
             .withBean(ChannelRedisProperties.class,
                     () -> new ChannelRedisProperties("localhost", 6379, "", 0, 1L,
-                            new ChannelRedisProperties.Idempotency(true, "clientCorrelationId_tenant_api")))
+                            new ChannelRedisProperties.Idempotency(true, "clientCorrelationId_tenant_api", java.time.Duration.ofHours(24))))
             // ready-made singletons: a bean definition would autowire ChannelRouteBuilder's own fields into the mock
             .withInitializer(context -> {
                 context.getBeanFactory().registerSingleton("channelRouteBuilder", mock(ChannelRouteBuilder.class));
@@ -42,7 +44,9 @@ class IdInterceptorApiListTest {
     void everyListedApiIsCheckedIncludingTheLast() {
         ValueOperations<String, String> values = mock(ValueOperations.class);
         when(redisTemplate.opsForValue()).thenReturn(values);
-        when(redisTemplate.hasKey(anyString())).thenReturn(true); // every request is a duplicate
+        // every request is a duplicate of one written before PHEE-518
+        when(values.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(false);
+        when(values.get(anyString())).thenReturn("c1");
 
         contextRunner.run(context -> {
             IdInterceptor interceptor = context.getBean(IdInterceptor.class);

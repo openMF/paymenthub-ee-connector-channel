@@ -13,10 +13,10 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * PHEE-518: the check was hasKey then set, so two requests with the same X-CorrelationID could both start a
- * transfer; the key was written before the workflow started and kept for 30 days, so a request that failed could not be
- * retried; and a repeat got 400, so a re-delivered bulk init-sub-batch job marked a sub-batch failed although its
- * transfers had been started.
+ * PHEE-518: the check was hasKey then set, so two requests with the same X-CorrelationID could both start a transfer;
+ * the key was written before the workflow started and kept for 30 days, so a request that failed could not be retried;
+ * and a repeat got 400, so a re-delivered bulk init-sub-batch job marked a sub-batch failed although its transfers had
+ * been started.
  */
 class IdInterceptorIdempotencyTest {
 

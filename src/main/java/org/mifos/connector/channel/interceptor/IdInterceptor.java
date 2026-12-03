@@ -210,8 +210,8 @@ public class IdInterceptor implements HandlerInterceptor {
                 logger.warn("Request with key {} answered {}: outcome unknown, its idempotency claim stays pending", key,
                         ex != null ? 500 : status);
             } else {
-                // a 4xx (nothing was started), or a 200 without a transactionId (before PHEE-509 the controllers answered
-                // 200 when their route failed before starting anything): the caller may retry
+                // a 4xx (nothing was started), or a 200 without a transactionId (before PHEE-509 the controllers
+                // answered 200 when their route failed before starting anything): the caller may retry
                 logger.info("Request with key {} answered {} without starting anything; releasing its idempotency claim", key, status);
                 redisTemplate.execute(RELEASE, List.of(key), token);
             }

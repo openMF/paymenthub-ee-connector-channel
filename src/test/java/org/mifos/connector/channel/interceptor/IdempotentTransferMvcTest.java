@@ -27,9 +27,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * PHEE-518 through Spring MVC: the interceptor, {@link IdempotentResponseCapture} and
- * {@link GlobalExceptionMapper} around the real {@link TransferApiController}, with a stub {@code direct:post-transfer}
- * route counting the workflows it would start.
+ * PHEE-518 through Spring MVC: the interceptor, {@link IdempotentResponseCapture} and {@link GlobalExceptionMapper}
+ * around the real {@link TransferApiController}, with a stub {@code direct:post-transfer} route counting the workflows
+ * it would start.
  */
 class IdempotentTransferMvcTest {
 

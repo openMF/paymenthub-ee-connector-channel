@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.mifos.connector.channel.camel.UnknownTenantException;
 import org.mifos.connector.channel.camel.config.Client;
 import org.mifos.connector.channel.camel.config.ClientProperties;
 import org.mifos.connector.channel.camel.routes.ChannelRouteBuilder;
@@ -71,7 +72,7 @@ public class TxnStateService {
 
     private void validateTenantId(String tenantId) {
         if (tenantId == null || !dfspIds.contains(tenantId)) {
-            throw new RuntimeException("Requested tenant not configured in the connector!");
+            throw new UnknownTenantException(tenantId);
         }
     }
 
